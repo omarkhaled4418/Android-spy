@@ -1,213 +1,271 @@
-# Android-spy / Parental Control System
+# Android-spy (Parental Control Monitoring Suite)
 
-A transparent, consent-based remote parental control and device monitoring system that enables parents to monitor their child's Android device by requesting on-demand screenshots and managing active sessions via a modern Web Dashboard or a native Windows Desktop GUI.
+A local-first parental monitoring system with three parts:
 
----
+- **Android app** (Kotlin): device-side foreground service for heartbeats, screenshots, live frames, and notification capture.
+- **Backend API** (FastAPI + SQLite): device registry, command queue, screenshot storage, live stream relay, notifications.
+- **Desktop dashboard** (PySide6): operator UI for device status, screenshot requests, live monitoring, and notification review.
 
-## 🌟 Key Features
-
-- **📱 Android Client (Foreground Service)**:
-  - Persistent Android foreground service with transparent notification.
-  - Native screen capture using Android's `MediaProjection` API.
-  - Periodic heartbeat (every 15 seconds) with automatic offline status detection.
-  - Resilient network communication with retry policies.
-
-- **⚡ FastAPI Backend**:
-  - High-performance asynchronous REST API powered by FastAPI & `aiosqlite`.
-  - Built-in interactive **Web Dashboard** at `http://localhost:8080/`.
-  - Token-based API authentication (`Bearer <API_KEY>`).
-  - Command queue system for dispatching capture requests.
-  - Support for public tunnels (e.g., **ngrok**) to connect across cellular and external networks.
-
-- **🖥️ Desktop Dashboard (PySide6 / Qt)**:
-  - Native cross-platform desktop application.
-  - Live device status indicator (Online / Offline).
-  - One-click screenshot capture requests.
-  - Screenshot gallery viewer with timestamp and metadata inspection.
-
-- **🔒 Local-First & Privacy-Focused**:
-  - All screenshots and SQLite databases are stored locally on the host machine.
-  - No third-party cloud database or tracking services required.
+> ⚠️ **Authorized-use only**
+>
+> Use this project only on devices you own/manage and where users are informed and legally authorized.
 
 ---
 
-## 🏗️ Architecture
+## Features
 
+### Android app
+
+- Foreground monitoring service with boot persistence
+- Device heartbeat loop (`15s`) for online/offline tracking
+- Lightweight domain heartbeat loop (`3 min`) for availability checks
+- On-demand screenshot capture (MediaProjection)
+- Live stream push over WebSocket + HTTP fallback
+- Notification listener upload pipeline
+
+### Backend (FastAPI)
+
+- REST API with API-key auth (`Authorization: Bearer <API_KEY>`)
+- Health endpoint (`GET /api/health`) without auth
+- Device registration + heartbeat + command dispatch
+- Screenshot request/upload/list/status flow
+- Live monitoring endpoints (start/stop/status/latest/mjpeg/ws)
+- Notification ingestion, listing, and clearing
+- Embedded web dashboard at `/`
+
+### Desktop dashboard (PySide6)
+
+- Server online/offline indicator
+- Device list with details and status
+- Request screenshot and preview/save
+- Start/stop live monitoring
+- View and clear captured notifications
+- Start/stop backend process from UI
+
+---
+
+## Architecture (high level)
+
+```text
+Desktop Dashboard / Web Dashboard
+            │
+            ▼
+   FastAPI Backend (port 8080)
+   ├─ SQLite (devices, commands, screenshots, notifications)
+   └─ Screenshot files (./screenshots)
+            ▲
+            │ HTTPS / WSS (LAN or ngrok)
+            │
+      Android Monitoring App
 ```
-┌───────────────────────────────────────┐         HTTPS (ngrok / direct)         ┌────────────────────────┐
-│             Host PC / Server          │◄──────────────────────────────────────►│     Android Device     │
-│                                       │                                        │                        │
-│  ┌─────────────────┐  ┌────────────┐  │             ┌──────────────┐           │   ┌─────────────────┐  │
-│  │  Web Dashboard  │  │  Desktop   │  │             │    ngrok     │           │   │   Android App   │  │
-│  │ (FastAPI / HTML)│  │ Dashboard  │  │             │   (Tunnel)   │           │   │  (Foreground    │  │
-│  └────────┬────────┘  └─────┬──────┘  │             └──────┬───────┘           │   │    Service)     │  │
-│           │                 │         │                    │                   │   └────────┬────────┘  │
-│           └────────┬────────┘         │                    │                   │            │           │
-│                    ▼                  │                    │                   │            ▼           │
-│           ┌─────────────────┐         │                    │                   │   ┌─────────────────┐  │
-│           │ FastAPI Backend │◄────────┼────────────────────┘                   │   │ MediaProjection │  │
-│           │  (Port 8080)    │         │                                        │   │ (Screen Capture)│  │
-│           └────────┬────────┘         │                                        │   └─────────────────┘  │
-│                    │                  │                                        │                        │
-│           ┌────────▼────────┐         │                                        │                        │
-│           │   SQLite DB     │         │                                        │                        │
-│           │  + Screenshots  │         │                                        │                        │
-│           └─────────────────┘         │                                        │                        │
-└───────────────────────────────────────┘                                        └────────────────────────┘
+
+---
+
+## Repository layout
+
+```text
+android/                 Android app (Kotlin/Gradle)
+backend/                 FastAPI backend
+  ├─ routes/             API routers (devices/screenshots/live/notifications)
+  ├─ main.py             App entrypoint
+  ├─ config.py           Config loading (.env + env vars + config.json)
+  └─ database.py         SQLite init + connection helpers
+desktop/                 Desktop dashboard (PySide6)
+docs/                    Setup/API/security/troubleshooting docs
+screenshots/             Stored screenshot files
+config.json              Runtime backend config (auto-created)
+.env / .env.example      Environment configuration
+API_CONTRACT.md          Endpoint contract summary
 ```
 
 ---
 
-## ⚙️ Configuration & Environment Variables
+## Requirements
 
-The project supports configuration through environment variables, a root `.env` file, or a `config.json` file.
+- **Python** 3.9+
+- **Android Studio** + Android SDK
+- **JDK 17+** for Android build
+- Optional: **ngrok** (for internet-accessible tunnel)
 
-Copy `.env.example` to `.env` or edit `.env` directly:
+---
+
+## Quick start
+
+### 1) Backend setup
+
+Install backend dependencies:
+
+```bash
+pip install -r backend/requirements.txt
+```
+
+Create `.env` from example (or edit existing one):
 
 ```bash
 cp .env.example .env
 ```
 
-### Environment Variables Reference
+PowerShell equivalent:
 
-| Variable | Default | Description |
+```powershell
+Copy-Item .env.example .env
+```
+
+Run backend:
+
+```bash
+python -m uvicorn backend.main:app --host 0.0.0.0 --port 8080 --reload
+```
+
+Open web dashboard:
+
+```text
+http://localhost:8080/
+```
+
+---
+
+### 2) Desktop dashboard
+
+Install desktop dependencies:
+
+```bash
+pip install -r desktop/requirements.txt
+```
+
+Run desktop app:
+
+```bash
+python desktop/main.py
+```
+
+---
+
+### 3) Android app
+
+1. Open `android/` in Android Studio.
+2. Build/install debug app on a test device.
+3. Grant required permissions:
+   - Notification access (for notification capture)
+   - MediaProjection prompt (for screen capture/live stream)
+4. Ensure the app can reach backend URL (LAN IP or ngrok URL).
+
+Build from CLI:
+
+```bash
+cd android
+./gradlew :app:assembleDebug
+```
+
+Debug APK output:
+
+```text
+android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+---
+
+## Configuration
+
+### Backend configuration precedence
+
+`environment variables` / `.env` override `config.json`, which overrides defaults.
+
+Key backend variables:
+
+| Variable | Description | Default |
 |---|---|---|
-| `SERVER_HOST` | `0.0.0.0` | Host IP address the backend binds to. |
-| `SERVER_PORT` | `8080` | Port on which the backend server listens. |
-| `API_KEY` | *(Auto-generated)* | Shared Bearer token used to authenticate API requests. |
-| `NGROK_URL` | `""` | Public HTTPS tunnel URL (if using ngrok to expose backend). |
-| `SCREENSHOT_DIR` | `./screenshots` | Directory where uploaded screenshots are saved. |
-| `HEARTBEAT_TIMEOUT_SECONDS` | `45` | Seconds of missed heartbeats before a device is marked offline. |
+| `SERVER_HOST` | Host bind address | `0.0.0.0` |
+| `SERVER_PORT` | Backend port | `8080` |
+| `API_KEY` | Shared Bearer auth key | auto-generated if missing |
+| `NGROK_URL` | Public base URL (optional) | empty |
+| `SCREENSHOT_DIR` | Screenshot storage path | `./screenshots` |
+| `HEARTBEAT_TIMEOUT_SECONDS` | Device offline timeout | `45` |
 
-Example `.env`:
-```env
-SERVER_HOST=0.0.0.0
-SERVER_PORT=8080
-API_KEY=CQpg5_Ol4t1x2XTky_PoLQO9nP-_yUSLffB3a0elGwM
-NGROK_URL=https://your-domain.ngrok-free.dev
-SCREENSHOT_DIR=./screenshots
-HEARTBEAT_TIMEOUT_SECONDS=45
+### Android build defaults
+
+Android defaults are injected via `BuildConfig` using:
+
+- `android/gradle.properties`
+  - `APP_DEFAULT_SERVER_URL`
+  - `APP_DEFAULT_API_KEY`
+
+---
+
+## API quick reference
+
+All endpoints require auth except `GET /api/health`.
+
+- `POST /api/devices/register`
+- `POST /api/devices/{device_id}/heartbeat`
+- `GET /api/devices`
+- `POST /api/screenshots/request/{device_id}`
+- `POST /api/screenshots/upload`
+- `GET /api/screenshots`
+- `GET /api/screenshots/{screenshot_id}/image`
+- `GET /api/screenshots/status/{command_id}`
+- `POST /api/live/start/{device_id}`
+- `POST /api/live/stop/{device_id}`
+- `GET /api/live/status/{device_id}`
+- `GET /api/live/latest/{device_id}`
+- `GET /api/live/mjpeg/{device_id}`
+- `WS /api/live/ws/{device_id}`
+- `WS /api/live/push/{device_id}`
+- `POST /api/notifications`
+- `POST /api/notifications/batch`
+- `GET /api/notifications/{device_id}`
+- `DELETE /api/notifications/{device_id}`
+
+For request/response models, see: **`docs/api.md`** and **`API_CONTRACT.md`**.
+
+---
+
+## Useful developer commands
+
+Backend health check:
+
+```bash
+curl http://localhost:8080/api/health
+```
+
+Android Kotlin compile check:
+
+```bash
+cd android
+./gradlew :app:compileDebugKotlin
 ```
 
 ---
 
-## 🚀 Quick Start Guide
+## Troubleshooting
 
-### 1. Prerequisites
-- **Python**: 3.9 or higher
-- **Android Studio**: Arctic Fox or newer (with Android SDK 26+)
-- **ngrok** *(Optional, for remote connections)*: [Download ngrok](https://ngrok.com/)
+- Device stays offline:
+  - Verify backend URL/API key in app config.
+  - Confirm phone and server can reach each other.
+- ngrok URL changed:
+  - Update URL where used (`.env`, app defaults/config).
+- Live stream not starting:
+  - Ensure MediaProjection permission is granted.
+  - Keep app exempt from aggressive battery optimization.
+- No notifications captured:
+  - Verify notification listener permission is enabled.
 
----
-
-### 2. Backend Setup
-
-1. Install Python dependencies:
-   ```bash
-   pip install -r backend/requirements.txt
-   ```
-
-2. Start the FastAPI backend:
-   ```bash
-   python -m uvicorn backend.main:app --host 0.0.0.0 --port 8080 --reload
-   ```
-
-3. Open the **Web Dashboard** in your browser:
-   ```
-   http://localhost:8080/
-   ```
-
-4. *(Optional)* Expose the server via ngrok:
-   ```bash
-   ngrok http 8080
-   ```
-   Copy the `https://...ngrok-free.dev` forwarding URL and update `NGROK_URL` in `.env`.
+More details: `docs/troubleshooting.md`
 
 ---
 
-### 3. Desktop Dashboard Setup
+## Documentation
 
-1. Install desktop dependencies:
-   ```bash
-   pip install -r desktop/requirements.txt
-   ```
-
-2. Launch the desktop GUI:
-   ```bash
-   python -m desktop.main
-   ```
+- `docs/setup.md` – full setup
+- `docs/api.md` – API details with examples
+- `docs/security.md` – security model and limits
+- `docs/troubleshooting.md` – common fixes
+- `API_CONTRACT.md` – compact endpoint contract
 
 ---
 
-### 4. Android App Setup
+## Security notes
 
-1. Open the `android/` directory in **Android Studio**.
-2. Build and run the app on an Android device or emulator.
-3. In the app settings screen:
-   - Enter the **Server URL** (e.g. `http://<PC_LOCAL_IP>:8080` for local Wi-Fi, or your `https://...ngrok-free.dev` URL).
-   - Enter your **API Key** (from `.env` or `config.json`).
-4. Tap **Connect**, approve the `MediaProjection` screen recording permission prompt, and tap **Start Monitoring**.
-
----
-
-## 📁 Project Structure
-
-```
-Android-spy/
-├── android/              # Native Android application (Kotlin / Gradle)
-│   ├── app/              # Main app source code & UI
-│   └── build.gradle      # Android project build definitions
-├── backend/              # FastAPI server & async services
-│   ├── routes/           # API routes (devices, screenshots, live stream)
-│   ├── auth.py           # Bearer token verification
-│   ├── config.py         # Multi-source config loader (.env / config.json)
-│   ├── database.py       # SQLite connection & schema management
-│   ├── main.py           # FastAPI entry point & background maintenance loop
-│   ├── models.py         # Pydantic schema models
-│   ├── web_dashboard.py  # Embedded web dashboard UI
-│   └── requirements.txt  # Backend Python dependencies
-├── desktop/              # PySide6 (Qt) desktop application
-│   ├── api_client.py     # Desktop HTTP client
-│   ├── config_manager.py # Settings management
-│   ├── dashboard.py      # Main UI window & screenshot viewer
-│   ├── main.py           # Desktop launcher
-│   └── requirements.txt  # Desktop dependencies
-├── docs/                 # Detailed documentation
-│   ├── api.md            # Complete API documentation & curl samples
-│   ├── security.md       # Threat model & security principles
-│   ├── setup.md          # Comprehensive step-by-step setup guide
-│   └── troubleshooting.md# Common issues & fixes
-├── screenshots/          # Local directory storing captured screenshots
-├── .env                  # Environment configuration file
-├── .env.example          # Template environment configuration file
-├── .gitignore            # Git exclusion rules
-├── API_CONTRACT.md       # Machine-readable API specifications
-└── README.md             # Project documentation
-```
-
----
-
-## 📚 Documentation Links
-
-- [Setup & Installation Walkthrough](docs/setup.md)
-- [API Reference & Endpoint Documentation](docs/api.md)
-- [Security Model & Consent Principles](docs/security.md)
-- [Troubleshooting & FAQs](docs/troubleshooting.md)
-- [API Contract Specification](API_CONTRACT.md)
-
----
-
-## 🛡️ Security & Consent Principles
-
-This project is built around **visible and consensual monitoring**:
-
-- **Always Visible**: The Android application operates with a persistent foreground service notification.
-- **Explicit System Consent**: Requires user permission through the official Android `MediaProjection` prompt.
-- **Zero Hidden Modules**: Contains no background keyloggers, hidden location tracking, or mic recording.
-- **Local Storage**: All captured data stays on the user's private computer.
-
----
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE).
+- Do **not** expose production keys in public repositories.
+- Rotate API keys if they were ever committed publicly.
+- Restrict backend exposure (firewall, allowlist, HTTPS tunnel).
