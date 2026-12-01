@@ -108,3 +108,48 @@ data class ScreenshotStatusResponse(
 data class ErrorResponse(
     @SerializedName("detail") val detail: String
 )
+
+// ── Notification Models ──
+
+data class NotificationReportRequest(
+    @SerializedName("device_id") val deviceId: String,
+    @SerializedName("package_name") val packageName: String,
+    @SerializedName("app_name") val appName: String,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("content") val content: String? = null,
+    @SerializedName("post_time") val postTime: String? = null
+)
+
+data class NotificationReportResponse(
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("notification_id") val notificationId: String? = null,
+    @SerializedName("message") val message: String
+)
+
+data class NotificationBatchReportRequest(
+    @SerializedName("device_id") val deviceId: String,
+    @SerializedName("notifications") val notifications: List<NotificationReportRequest>
+)
+
+data class NotificationBatchReportResponse(
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("count") val count: Int,
+    @SerializedName("message") val message: String
+)
+
+data class NotificationItem(
+    @SerializedName("id") val id: String,
+    @SerializedName("device_id") val deviceId: String,
+    @SerializedName("package_name") val packageName: String,
+    @SerializedName("app_name") val appName: String,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("content") val content: String? = null,
+    @SerializedName("post_time") val postTime: String,
+    @SerializedName("created_at") val createdAt: String
+)
+
+data class NotificationListResponse(
+    @SerializedName("notifications") val notifications: List<NotificationItem>,
+    @SerializedName("total") val total: Int
+)
+

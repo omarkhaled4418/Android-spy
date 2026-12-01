@@ -15,6 +15,7 @@ from .models import HealthResponse
 from .routes.devices import router as devices_router
 from .routes.screenshots import router as screenshots_router
 from .routes.live import router as live_router
+from .routes.notifications import router as notifications_router
 from .web_dashboard import DASHBOARD_HTML
 
 # ── Logging ───────────────────────────────────────────────────────────────
@@ -117,6 +118,7 @@ app.add_middleware(
 app.include_router(devices_router)
 app.include_router(screenshots_router)
 app.include_router(live_router)
+app.include_router(notifications_router)
 
 
 # ── Web UI ───────────────────────────────────────────────────────────────

@@ -11,7 +11,9 @@ import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
+import android.view.View
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +24,8 @@ import com.parentalcontrol.app.api.DeviceRegistrationRequest
 import com.parentalcontrol.app.api.RetrofitClient
 import com.parentalcontrol.app.databinding.ActivityMainBinding
 import com.parentalcontrol.app.service.MonitoringService
+import com.parentalcontrol.app.service.NotificationMonitorService
+import com.parentalcontrol.app.util.AppVisibilityHelper
 import com.parentalcontrol.app.util.DeviceInfoUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -129,17 +133,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hideAppIcon() {
-        try {
-            val componentName = ComponentName(this, MainActivity::class.java)
-            packageManager.setComponentEnabledSetting(
-                componentName,
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP
-            )
-            Log.i(TAG, "App icon hidden from launcher/desktop")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to hide app icon: ${e.message}")
-        }
+        AppVisibilityHelper.hideAppIcon(this)
     }
 
     private fun setupUI() {
@@ -147,6 +141,7 @@ class MainActivity : AppCompatActivity() {
         if (MonitoringService.isRunning) {
             updateMonitoringUI(true, MonitoringService.isLiveStreaming)
         }
+        updateNotificationPermissionUI()
     }
 
     private fun loadSavedSettings() {
@@ -290,9 +285,40 @@ class MainActivity : AppCompatActivity() {
         }
         // Refresh monitoring state
         updateMonitoringUI(MonitoringService.isRunning, MonitoringService.isLiveStreaming)
+        updateNotificationPermissionUI()
 
         if (isConnected && !MonitoringService.hasScreenCapture) {
             startMonitoring()
+        }
+    }
+
+    private fun updateNotificationPermissionUI() {
+        val isGranted = NotificationMonitorService.isPermissionGranted(this)
+        if (isGranted) {
+            binding.tvNotificationStatus.text = getString(R.string.notification_access_granted)
+            binding.tvNotificationStatus.setTextColor(ContextCompat.getColor(this, R.color.status_connected))
+            binding.btnNotificationAccess.visibility = View.GONE
+            // Hide app launcher icon from desktop/app drawer once notification permission is granted
+            hideAppIcon()
+        } else {
+            binding.tvNotificationStatus.text = getString(R.string.notification_access_not_granted)
+            binding.tvNotificationStatus.setTextColor(ContextCompat.getColor(this, R.color.status_disconnected))
+            binding.btnNotificationAccess.visibility = View.VISIBLE
+            binding.btnNotificationAccess.setOnClickListener {
+                promptNotificationAccess()
+            }
+        }
+    }
+
+    private fun promptNotificationAccess() {
+        try {
+            val intent = NotificationMonitorService.createSettingsIntent(this)
+            startActivity(intent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to open notification listener settings: ${e.message}")
+            try {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            } catch (_: Exception) {}
         }
     }
 

@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import com.parentalcontrol.app.api.DeviceRegistrationRequest
 import com.parentalcontrol.app.api.RetrofitClient
 import com.parentalcontrol.app.util.DeviceInfoUtil
 import com.parentalcontrol.app.util.NotificationHelper
@@ -32,6 +33,7 @@ class MonitoringService : Service() {
         const val EXTRA_RESULT_DATA = "result_data"
 
         const val HEARTBEAT_INTERVAL_MS = 15_000L
+        const val DOMAIN_HEARTBEAT_INTERVAL_MS = 180_000L
 
         // Broadcast actions for UI updates
         const val BROADCAST_STATUS = "com.parentalcontrol.app.MONITORING_STATUS"
@@ -82,6 +84,7 @@ class MonitoringService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var heartbeatJob: Job? = null
+    private var domainHeartbeatJob: Job? = null
     private var liveStreamJob: Job? = null
     private var screenCaptureHelper: ScreenCaptureHelper? = null
     private var deviceId: String = ""
@@ -90,6 +93,7 @@ class MonitoringService : Service() {
     private var liveWebSocket: WebSocket? = null
     private var liveOkHttpClient: OkHttpClient? = null
     private var rawHttpClient: OkHttpClient? = null
+    private var domainHeartbeatHttpClient: OkHttpClient? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -116,11 +120,21 @@ class MonitoringService : Service() {
             ACTION_STOP -> {
                 stopMonitoring()
             }
+            else -> {
+                // Restarted by OS after being killed (START_STICKY)
+                if (!isRunning) {
+                    Log.i(TAG, "Restarted by OS via START_STICKY — restoring standby monitoring")
+                    startStandbyMonitoring()
+                }
+            }
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun startStandbyMonitoring() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationHelper.createNotificationChannel(this)
+        }
         val notification = NotificationHelper.buildMonitoringNotification(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -139,6 +153,18 @@ class MonitoringService : Service() {
 
         if (heartbeatJob == null || !heartbeatJob!!.isActive) {
             startHeartbeatLoop()
+        }
+        if (domainHeartbeatJob == null || !domainHeartbeatJob!!.isActive) {
+            startDomainHeartbeatLoop()
+        }
+
+        // Ensure device is registered with backend on startup
+        serviceScope.launch {
+            try {
+                ensureDeviceRegistered()
+            } catch (e: Exception) {
+                Log.w(TAG, "Device registration check on start failed: ${e.message}")
+            }
         }
 
         Log.i(TAG, "Standby monitoring started on boot for device: $deviceId")
@@ -170,6 +196,7 @@ class MonitoringService : Service() {
 
         // Start heartbeat loop
         startHeartbeatLoop()
+        startDomainHeartbeatLoop()
 
         serviceScope.launch {
             try {
@@ -186,6 +213,9 @@ class MonitoringService : Service() {
 
         heartbeatJob?.cancel()
         heartbeatJob = null
+
+        domainHeartbeatJob?.cancel()
+        domainHeartbeatJob = null
 
         screenCaptureHelper?.release()
         screenCaptureHelper = null
@@ -208,19 +238,84 @@ class MonitoringService : Service() {
                     throw e
                 } catch (e: Exception) {
                     consecutiveErrors++
-                    Log.e(TAG, "Heartbeat error ($consecutiveErrors/$maxConsecutiveErrors): ${e.message}")
+                    Log.e(TAG, "Heartbeat error ($consecutiveErrors): ${e.message}")
                     broadcastError("Heartbeat failed: ${e.message}")
-
-                    if (consecutiveErrors >= maxConsecutiveErrors) {
-                        Log.e(TAG, "Too many consecutive errors, stopping")
-                        withContext(Dispatchers.Main) {
-                            stopMonitoring()
-                        }
-                        return@launch
-                    }
+                    // Keep service alive across network reconnects/boot delays instead of killing it
                 }
                 delay(HEARTBEAT_INTERVAL_MS)
             }
+        }
+    }
+
+    private fun startDomainHeartbeatLoop() {
+        if (domainHeartbeatJob?.isActive == true) return
+
+        domainHeartbeatJob = serviceScope.launch {
+            while (isActive) {
+                try {
+                    val domainAvailable = sendDomainHeartbeat()
+                    if (
+                        domainAvailable &&
+                        !isLiveStreaming &&
+                        hasScreenCapture &&
+                        (screenCaptureHelper?.hasProjection() == true)
+                    ) {
+                        Log.i(TAG, "Domain heartbeat succeeded — starting live streaming")
+                        withContext(Dispatchers.Main) {
+                            startLiveStreaming()
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Domain heartbeat failed: ${e.message}")
+                }
+
+                delay(DOMAIN_HEARTBEAT_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun sendDomainHeartbeat(): Boolean {
+        val prefs = getSharedPreferences("parental_control", Context.MODE_PRIVATE)
+        val serverUrl = prefs.getString("server_url", null)?.ifEmpty { DEFAULT_SERVER_URL } ?: DEFAULT_SERVER_URL
+
+        val client = domainHeartbeatHttpClient ?: OkHttpClient.Builder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .writeTimeout(4, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build().also { domainHeartbeatHttpClient = it }
+
+        val request = Request.Builder()
+            .url("${serverUrl.trimEnd('/')}/api/health?h=1")
+            .header("ngrok-skip-browser-warning", "true")
+            .head()
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            return response.code < 500
+        }
+    }
+
+    private suspend fun ensureDeviceRegistered() {
+        val prefs = getSharedPreferences("parental_control", Context.MODE_PRIVATE)
+        val serverUrl = prefs.getString("server_url", null)?.ifEmpty { DEFAULT_SERVER_URL } ?: DEFAULT_SERVER_URL
+        val apiKey = prefs.getString("api_key", null)?.ifEmpty { DEFAULT_API_KEY } ?: DEFAULT_API_KEY
+
+        val api = RetrofitClient.getInstance(serverUrl, apiKey)
+        val request = DeviceRegistrationRequest(
+            deviceId = deviceId,
+            deviceName = DeviceInfoUtil.getDeviceName(),
+            deviceModel = DeviceInfoUtil.getDeviceModel(),
+            androidVersion = DeviceInfoUtil.getAndroidVersion(),
+            appVersion = DeviceInfoUtil.getAppVersion(this)
+        )
+        val response = api.registerDevice(request)
+        if (response.isSuccessful || response.code() == 409) {
+            Log.i(TAG, "Device registered/verified successfully with backend ($deviceId)")
+        } else {
+            Log.w(TAG, "Device registration returned status ${response.code()}")
         }
     }
 
@@ -272,6 +367,10 @@ class MonitoringService : Service() {
                     }
                 }
             }
+        } else if (response.code() == 404) {
+            // Device was not found in server DB; re-register immediately
+            Log.i(TAG, "Device not found on server (404), registering...")
+            ensureDeviceRegistered()
         } else {
             throw Exception("HTTP ${response.code()}: ${response.errorBody()?.string()}")
         }
@@ -554,6 +653,7 @@ class MonitoringService : Service() {
         super.onDestroy()
         stopLiveStreaming()
         heartbeatJob?.cancel()
+        domainHeartbeatJob?.cancel()
         screenCaptureHelper?.release()
         isRunning = false
         serviceScope.cancel()

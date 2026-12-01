@@ -118,6 +118,23 @@
                         android:layout_marginBottom="8dp" />
 
                     <TextView
+                        android:id="@+id/tvNotificationStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/notification_access"
+                        android:textSize="14sp"
+                        android:textColor="@color/text_secondary"
+                        android:layout_marginBottom="8dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnNotificationAccess"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/enable_notification_access"
+                        android:visibility="gone"
+                        android:layout_marginBottom="8dp" />
+
+                    <TextView
                         android:id="@+id/tvLastScreenshot"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

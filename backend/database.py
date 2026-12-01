@@ -66,6 +66,22 @@ async def init_db() -> None:
         )
     """)
 
+    await _db.execute("""
+        CREATE TABLE IF NOT EXISTS notifications (
+            id            TEXT PRIMARY KEY,
+            device_id     TEXT NOT NULL,
+            package_name  TEXT NOT NULL,
+            app_name      TEXT NOT NULL,
+            title         TEXT,
+            content       TEXT,
+            post_time     TEXT NOT NULL,
+            created_at    TEXT NOT NULL,
+            FOREIGN KEY (device_id) REFERENCES devices(device_id)
+        )
+    """)
+    await _db.execute("CREATE INDEX IF NOT EXISTS idx_notifications_device_id ON notifications(device_id)")
+    await _db.execute("CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications(created_at)")
+
     await _db.commit()
     logger.info("Database initialised at %s", DB_PATH)
 

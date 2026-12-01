@@ -34,4 +34,21 @@ interface ApiService {
         @Part("device_id") deviceId: RequestBody,
         @Part frame: MultipartBody.Part
     ): Response<LiveFrameResponse>
+
+    @POST("api/notifications")
+    suspend fun uploadNotification(
+        @Body request: NotificationReportRequest
+    ): Response<NotificationReportResponse>
+
+    @POST("api/notifications/batch")
+    suspend fun uploadNotificationsBatch(
+        @Body request: NotificationBatchReportRequest
+    ): Response<NotificationBatchReportResponse>
+
+    @GET("api/notifications/{device_id}")
+    suspend fun getNotifications(
+        @Path("device_id") deviceId: String,
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0
+    ): Response<NotificationListResponse>
 }

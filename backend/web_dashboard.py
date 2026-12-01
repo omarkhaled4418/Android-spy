@@ -309,6 +309,61 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         @keyframes spin {
             to { transform: rotate(360deg); }
         }
+        .notif-section {
+            grid-column: 1 / -1;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px 20px;
+        }
+        .notif-box {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            max-height: 280px;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .notif-item {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 10px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .notif-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .notif-app {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--accent);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .notif-time {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+        .notif-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-main);
+        }
+        .notif-content {
+            font-size: 12px;
+            color: #d1d5db;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
     </style>
 </head>
 <body>
@@ -378,6 +433,23 @@ DASHBOARD_HTML = """<!DOCTYPE html>
                 </div>
                 <canvas id="live-canvas"></canvas>
                 <img id="screenshot-img" alt="Device Screen">
+            </div>
+        </div>
+
+        <!-- Notifications Section -->
+        <div class="notif-section">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <h2 style="font-size: 13px; color: var(--text-muted); margin: 0;">Captured Notifications (<span id="notif-count">0</span>)</h2>
+                <div style="display: flex; gap: 10px;">
+                    <button onclick="fetchNotifications()" style="background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px;">🔄 Refresh</button>
+                    <button onclick="clearNotifications()" style="background: none; border: none; color: var(--offline); cursor: pointer; font-size: 12px;">🗑️ Clear</button>
+                </div>
+            </div>
+            <div class="notif-box" id="notif-container">
+                <div class="placeholder" style="padding: 20px 0;">
+                    <div>🔔 No notifications captured yet</div>
+                    <div style="font-size: 12px; margin-top: 6px;">Incoming notifications from monitored apps will appear here</div>
+                </div>
             </div>
         </div>
 
@@ -499,6 +571,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             if (cur) {
                 log(`Selected device: ${cur.device_name || cur.device_id}`);
                 loadLatestScreenshot(id);
+                fetchNotifications();
             }
         }
 
@@ -866,10 +939,71 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             return div.innerHTML;
         }
 
+        async function fetchNotifications() {
+            if (!selectedDeviceId) return;
+            const container = document.getElementById("notif-container");
+            const countEl = document.getElementById("notif-count");
+            try {
+                const res = await fetch(`/api/notifications/${encodeURIComponent(selectedDeviceId)}?limit=50`);
+                if (!res.ok) return;
+                const data = await res.json();
+                const list = data.notifications || [];
+                countEl.textContent = data.total || list.length;
+                if (list.length === 0) {
+                    container.innerHTML = `
+                        <div class="placeholder" style="padding: 20px 0;">
+                            <div>🔔 No notifications captured yet</div>
+                            <div style="font-size: 12px; margin-top: 6px;">Incoming notifications from monitored apps will appear here</div>
+                        </div>`;
+                    return;
+                }
+                container.innerHTML = list.map(n => {
+                    let displayTime = "";
+                    if (n.post_time) {
+                        try {
+                            const d = new Date(n.post_time);
+                            displayTime = d.toLocaleDateString() + " " + d.toLocaleTimeString();
+                        } catch(e) {
+                            displayTime = n.post_time;
+                        }
+                    }
+                    return `
+                        <div class="notif-item">
+                            <div class="notif-top">
+                                <span class="notif-app">📱 ${escapeHtml(n.app_name || n.package_name)}</span>
+                                <span class="notif-time">${escapeHtml(displayTime)}</span>
+                            </div>
+                            ${n.title ? `<div class="notif-title">${escapeHtml(n.title)}</div>` : ''}
+                            ${n.content ? `<div class="notif-content">${escapeHtml(n.content)}</div>` : ''}
+                        </div>
+                    `;
+                }).join("");
+            } catch (e) {
+                console.error("Failed to fetch notifications:", e);
+            }
+        }
+
+        async function clearNotifications() {
+            if (!selectedDeviceId) return;
+            if (!confirm("Are you sure you want to clear all notifications for this device?")) return;
+            try {
+                const res = await fetch(`/api/notifications/${encodeURIComponent(selectedDeviceId)}`, {
+                    method: "DELETE"
+                });
+                if (res.ok) {
+                    log("Cleared notifications for device.");
+                    fetchNotifications();
+                }
+            } catch (e) {
+                log("Error clearing notifications: " + e.message);
+            }
+        }
+
         // Initial setup
         log("Dashboard initialized. Connecting to API…");
         fetchDevices();
         setInterval(fetchDevices, 5000);
+        setInterval(fetchNotifications, 5000);
     </script>
 </body>
 </html>

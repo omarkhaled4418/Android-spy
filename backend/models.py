@@ -90,3 +90,48 @@ class ScreenshotStatusResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     timestamp: str
+
+
+# ── Notification models ───────────────────────────────────────────────────
+
+class NotificationCreate(BaseModel):
+    device_id: str
+    package_name: str
+    app_name: str = ""
+    title: Optional[str] = None
+    content: Optional[str] = None
+    post_time: Optional[str] = None
+
+
+class NotificationCreateResponse(BaseModel):
+    success: bool
+    notification_id: Optional[str] = None
+    message: str
+
+
+class NotificationBatchRequest(BaseModel):
+    device_id: str
+    notifications: List[NotificationCreate]
+
+
+class NotificationBatchResponse(BaseModel):
+    success: bool
+    count: int
+    message: str
+
+
+class NotificationInfo(BaseModel):
+    id: str
+    device_id: str
+    package_name: str
+    app_name: str
+    title: Optional[str] = None
+    content: Optional[str] = None
+    post_time: str
+    created_at: str
+
+
+class NotificationListResponse(BaseModel):
+    notifications: List[NotificationInfo]
+    total: int
+

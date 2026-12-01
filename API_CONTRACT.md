@@ -209,6 +209,83 @@ GET /api/live/latest/{device_id}
 Response 200: image/jpeg binary
 ```
 
+### Notification Listener Endpoints
+
+#### Upload Single Notification
+```
+POST /api/notifications
+Headers: Authorization: Bearer <API_KEY>
+Body: {
+    "device_id": "uuid",
+    "package_name": "com.whatsapp",
+    "app_name": "WhatsApp",
+    "title": "Alice",
+    "content": "Hey, where are you?",
+    "post_time": "2026-11-23T00:50:00Z"
+}
+Response 200: {
+    "success": true,
+    "notification_id": "uuid",
+    "message": "Notification saved successfully"
+}
+```
+
+#### Upload Batch Notifications
+```
+POST /api/notifications/batch
+Headers: Authorization: Bearer <API_KEY>
+Body: {
+    "device_id": "uuid",
+    "notifications": [
+        {
+            "device_id": "uuid",
+            "package_name": "com.whatsapp",
+            "app_name": "WhatsApp",
+            "title": "Alice",
+            "content": "Hey, where are you?",
+            "post_time": "2026-11-23T00:50:00Z"
+        }
+    ]
+}
+Response 200: {
+    "success": true,
+    "count": 1,
+    "message": "Recorded 1 notifications"
+}
+```
+
+#### List Notifications for Device
+```
+GET /api/notifications/{device_id}?limit=50&offset=0
+Headers: Authorization: Bearer <API_KEY>
+Response 200: {
+    "notifications": [
+        {
+            "id": "uuid",
+            "device_id": "uuid",
+            "package_name": "com.whatsapp",
+            "app_name": "WhatsApp",
+            "title": "Alice",
+            "content": "Hey, where are you?",
+            "post_time": "2026-11-23T00:50:00Z",
+            "created_at": "2026-11-23T00:50:01Z"
+        }
+    ],
+    "total": 1
+}
+```
+
+#### Clear Notifications for Device
+```
+DELETE /api/notifications/{device_id}
+Headers: Authorization: Bearer <API_KEY>
+Response 200: {
+    "success": true,
+    "deleted": 1,
+    "message": "Cleared 1 notifications"
+}
+```
+
 ## Data Storage
 - Screenshots saved in: `f:\parental-app\screenshots\` as `{device_id}_{timestamp}.png`
 - Database: SQLite at `f:\parental-app\backend\parental_control.db`

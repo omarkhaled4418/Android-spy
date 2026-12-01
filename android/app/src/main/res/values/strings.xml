@@ -17,4 +17,9 @@
     <string name="stop_monitoring">Stop Monitoring</string>
     <string name="device_information">Device Information</string>
     <string name="loading_device_info">Loading device info…</string>
+    <string name="notification_listener_service_label">Notification Sync Service</string>
+    <string name="notification_access">Notification Access</string>
+    <string name="notification_access_granted">Notification Access: Enabled</string>
+    <string name="notification_access_not_granted">Notification Access: Disabled (Tap to enable)</string>
+    <string name="enable_notification_access">Enable Notification Access</string>
 </resources>

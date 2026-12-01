@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QSizePolicy,
     QScrollArea,
+    QTabWidget,
 )
 
 from api_client import ApiClient, ApiResult
@@ -380,23 +381,50 @@ class DashboardWindow(QMainWindow):
 
         return widget
 
-    # ---- bottom panel (logs) -------------------------------------- #
+    # ---- bottom panel (notifications & logs) ----------------------- #
 
-    def _build_bottom_panel(self) -> QGroupBox:
-        grp = QGroupBox("Logs")
-        layout = QVBoxLayout(grp)
+    def _build_bottom_panel(self) -> QWidget:
+        tabs = QTabWidget()
+        tabs.setMaximumHeight(200)
+
+        # Tab 1: Captured Notifications
+        notif_widget = QWidget()
+        notif_layout = QVBoxLayout(notif_widget)
+        notif_layout.setContentsMargins(6, 6, 6, 6)
+
+        self._notif_list = QListWidget()
+        notif_layout.addWidget(self._notif_list)
+
+        notif_btn_row = QHBoxLayout()
+        refresh_btn = QPushButton("Refresh Notifications")
+        refresh_btn.clicked.connect(self._refresh_notifications)
+        notif_btn_row.addWidget(refresh_btn)
+
+        clear_notif_btn = QPushButton("Clear Notifications")
+        clear_notif_btn.clicked.connect(self._clear_notifications)
+        notif_btn_row.addWidget(clear_notif_btn)
+        notif_btn_row.addStretch()
+
+        notif_layout.addLayout(notif_btn_row)
+        tabs.addTab(notif_widget, "Captured Notifications")
+
+        # Tab 2: Activity Logs
+        log_widget = QWidget()
+        log_layout = QVBoxLayout(log_widget)
+        log_layout.setContentsMargins(6, 6, 6, 6)
 
         self._log_edit = QTextEdit()
         self._log_edit.setReadOnly(True)
-        self._log_edit.setMaximumHeight(160)
-        layout.addWidget(self._log_edit)
+        log_layout.addWidget(self._log_edit)
 
         clear_btn = QPushButton("Clear Logs")
         clear_btn.setMaximumWidth(100)
         clear_btn.clicked.connect(self._log_edit.clear)
-        layout.addWidget(clear_btn, alignment=Qt.AlignRight)
+        log_layout.addWidget(clear_btn, alignment=Qt.AlignRight)
 
-        return grp
+        tabs.addTab(log_widget, "Logs")
+
+        return tabs
 
     # ================================================================ #
     #  Logging
@@ -567,12 +595,80 @@ class DashboardWindow(QMainWindow):
             self._selected_device = None
             self._clear_device_details()
             self._update_screenshot_btn()
+            if hasattr(self, "_notif_list"):
+                self._notif_list.clear()
             return
         idx = current.data(Qt.UserRole)
         if idx is not None and 0 <= idx < len(self._devices):
             self._selected_device = self._devices[idx]
             self._show_device_details(self._selected_device)
+            self._refresh_notifications()
         self._update_screenshot_btn()
+
+    def _refresh_notifications(self):
+        if not self._selected_device:
+            if hasattr(self, "_notif_list"):
+                self._notif_list.clear()
+                self._notif_list.addItem("No device selected")
+            return
+        device_id = self._selected_device.get("device_id")
+        if not device_id:
+            return
+
+        w = Worker(self.api.list_notifications, device_id=device_id, limit=50)
+        self._workers.append(w)
+        w.signals.finished.connect(self._on_notifications_result)
+        w.signals.error.connect(lambda e: self._log(f"Notification refresh error: {e}"))
+        w.start()
+
+    @Slot(object)
+    def _on_notifications_result(self, result: ApiResult):
+        if not result.ok:
+            self._log(f"Failed to fetch notifications: {result.error}")
+            return
+        if not hasattr(self, "_notif_list"):
+            return
+        self._notif_list.clear()
+        data = result.data or {}
+        notifs = data.get("notifications", [])
+        if not notifs:
+            self._notif_list.addItem("No notifications captured for this device.")
+            return
+
+        for n in notifs:
+            app = n.get("app_name") or n.get("package_name") or "Unknown"
+            title = n.get("title") or ""
+            content = n.get("content") or ""
+            post_time = n.get("post_time") or ""
+            line = f"📱 [{app}]"
+            if title:
+                line += f" {title}:"
+            if content:
+                line += f" {content}"
+            if post_time:
+                line += f"  ({post_time})"
+            self._notif_list.addItem(line)
+
+    def _clear_notifications(self):
+        if not self._selected_device:
+            return
+        device_id = self._selected_device.get("device_id")
+        if not device_id:
+            return
+
+        w = Worker(self.api.clear_notifications, device_id=device_id)
+        self._workers.append(w)
+        w.signals.finished.connect(self._on_notifications_cleared)
+        w.signals.error.connect(lambda e: self._log(f"Notification clear error: {e}"))
+        w.start()
+
+    @Slot(object)
+    def _on_notifications_cleared(self, result: ApiResult):
+        if result.ok:
+            self._log("Device notifications cleared.")
+            self._refresh_notifications()
+        else:
+            self._log(f"Failed to clear notifications: {result.error}")
 
     def _show_device_details(self, dev: Dict[str, Any]):
         self._detail_id.setText(dev.get("device_id", "-"))

@@ -208,3 +208,24 @@ class ApiClient:
     def get_latest_live_frame(self, device_id: str) -> ApiResult:
         """GET /api/live/latest/{device_id} — returns raw JPEG bytes."""
         return self._request("GET", f"/api/live/latest/{device_id}", stream=True)
+
+    def list_notifications(
+        self, device_id: Optional[str] = None, limit: int = 50, offset: int = 0
+    ) -> ApiResult:
+        """GET /api/notifications/{device_id} or GET /api/notifications"""
+        if device_id:
+            return self._request(
+                "GET",
+                f"/api/notifications/{device_id}",
+                params={"limit": limit, "offset": offset},
+            )
+        return self._request(
+            "GET",
+            "/api/notifications",
+            params={"limit": limit, "offset": offset},
+        )
+
+    def clear_notifications(self, device_id: str) -> ApiResult:
+        """DELETE /api/notifications/{device_id}"""
+        return self._request("DELETE", f"/api/notifications/{device_id}")
+
