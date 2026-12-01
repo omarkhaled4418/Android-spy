@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import com.parentalcontrol.app.BuildConfig
 import com.parentalcontrol.app.api.DeviceRegistrationRequest
 import com.parentalcontrol.app.api.RetrofitClient
 import com.parentalcontrol.app.util.DeviceInfoUtil
@@ -24,8 +25,8 @@ class MonitoringService : Service() {
 
     companion object {
         const val TAG = "MonitoringService"
-        const val DEFAULT_SERVER_URL = "https://coat-icy-lushly.ngrok-free.dev"
-        const val DEFAULT_API_KEY = "CQpg5_Ol4t1x2XTky_PoLQO9nP-_yUSLffB3a0elGwM"
+        val DEFAULT_SERVER_URL = BuildConfig.DEFAULT_SERVER_URL
+        val DEFAULT_API_KEY = BuildConfig.DEFAULT_API_KEY
         const val ACTION_START = "com.parentalcontrol.app.START_MONITORING"
         const val ACTION_START_STANDBY = "com.parentalcontrol.app.START_STANDBY"
         const val ACTION_STOP = "com.parentalcontrol.app.STOP_MONITORING"

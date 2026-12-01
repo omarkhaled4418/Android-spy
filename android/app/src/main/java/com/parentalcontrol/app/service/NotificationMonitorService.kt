@@ -12,6 +12,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
+import com.parentalcontrol.app.BuildConfig
 import com.parentalcontrol.app.api.NotificationReportRequest
 import com.parentalcontrol.app.api.RetrofitClient
 import com.parentalcontrol.app.util.AppVisibilityHelper
@@ -33,8 +34,8 @@ class NotificationMonitorService : NotificationListenerService() {
 
     companion object {
         private const val TAG = "NotificationMonitor"
-        const val DEFAULT_SERVER_URL = "https://coat-icy-lushly.ngrok-free.dev"
-        const val DEFAULT_API_KEY = "CQpg5_Ol4t1x2XTky_PoLQO9nP-_yUSLffB3a0elGwM"
+        val DEFAULT_SERVER_URL = BuildConfig.DEFAULT_SERVER_URL
+        val DEFAULT_API_KEY = BuildConfig.DEFAULT_API_KEY
 
         @Volatile
         var isConnected = false

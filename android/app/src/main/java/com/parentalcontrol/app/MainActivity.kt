@@ -36,8 +36,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val TAG = "MainActivity"
         private const val PREFS_NAME = "parental_control"
-        const val DEFAULT_SERVER_URL = "https://coat-icy-lushly.ngrok-free.dev"
-        const val DEFAULT_API_KEY = "CQpg5_Ol4t1x2XTky_PoLQO9nP-_yUSLffB3a0elGwM"
+        val DEFAULT_SERVER_URL = BuildConfig.DEFAULT_SERVER_URL
+        val DEFAULT_API_KEY = BuildConfig.DEFAULT_API_KEY
         const val EXTRA_AUTO_START = "auto_start"
     }
 
